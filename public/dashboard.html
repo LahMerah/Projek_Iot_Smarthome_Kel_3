@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Home Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://unpkg.com/tabulator-tables@5.5.0/dist/css/tabulator_bootstrap5.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/tabulator-tables@5.5.0/dist/js/tabulator.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <style>
+        body {
+            background-color: #f8f9fa; color: #000000;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 0; padding: 24px;
+        }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+        .header h2 { font-size: 24px; font-weight: bold; color: #000000; margin: 0; text-transform: capitalize; }
+        .logout-btn { background-color: #ffffff; color: #000000; padding: 8px 16px; text-decoration: none; border-radius: 6px; border: 1px solid #e2e8f0; font-size: 14px; font-weight: bold; text-transform: capitalize; transition: all 0.2s; }
+        .logout-btn:hover { background-color: #f7fafc; border-color: #cbd5e0; }
+
+        .dashboard-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 24px; }
+        .card { background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; position: relative; box-shadow: 0 1px 3px rgba(0,0,0,0.02); }
+        .gauge-box { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; min-height: 160px; position: relative; }
+        .gauge-title { font-size: 14px; font-weight: bold; margin-bottom: 12px; color: #000000; text-transform: capitalize; text-align: center; width: 100%; }
+
+        .gauge-svg { width: 180px; height: 100px; }
+        .gauge-bg { fill: none; stroke: #edf2f7; stroke-width: 16; }
+        .gauge-sector { fill: none; stroke-width: 16; }
+
+        .gauge-pointer {
+            fill: #2d3748;
+            transform-origin: 60px 60px;
+            transition: transform 0.5s ease;
+        }
+
+        .gauge-text-container { position: absolute; bottom: 5px; text-align: center; }
+        .gauge-value { font-size: 28px; font-weight: bold; color: #000000; }
+        .gauge-unit { font-size: 12px; color: #a0aec0; font-weight: bold; }
+
+        .status-container { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+        .status-row { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; border-radius: 8px; background: #f7fafc; border: 1px solid #edf2f7; gap: 8px; }
+        .status-label { font-size: 14px; font-weight: bold; color: #000000; text-transform: capitalize; }
+        .status-value { font-size: 14px; font-weight: bold; text-transform: capitalize; }
+
+        .icon-frame { width: 36px; height: 36px; border-radius: 50%; background: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 8px rgba(0,0,0,0.08); border: 1px solid #edf2f7; }
+        .icon-gas::before { content: "💨"; font-size: 16px; }
+        .icon-person::before { content: "👤"; font-size: 16px; }
+        .icon-fan::before { content: "🌀"; font-size: 16px; }
+
+        .val-safe { color: #48bb78; font-weight: bold; }
+        .val-danger { color: #e53e3e; font-style: italic; font-weight: bold; animation: pulse 1.5s infinite; }
+        .val-normal { color: #000000; font-weight: bold; }
+
+        .btn-action { padding: 8px 20px; font-size: 13px; font-weight: bold; border-radius: 6px; border: 1px solid #e2e8f0; cursor: pointer; background-color: #ffffff; color: #000000; text-transform: capitalize; transition: all 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+        .btn-action:hover { background-color: #f7fafc; border-color: #cbd5e0; }
+        .btn-action:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .full-width { grid-column: span 2; }
+
+        .tabulator { border: 1px solid #e2e8f0 !important; border-radius: 8px !important; overflow: hidden; color: #000000 !important; text-transform: capitalize !important; text-align: center !important;}
+        .tabulator-col { background-color: #ffffff !important; }
+        .tabulator-col-title { font-weight: bold !important; text-align: center !important; width: 100% !important; display: block !important; color: #000000 !important; }
+        .tabulator-cell { font-weight: normal !important; text-align: center !important; color: #000000 !important; padding: 12px 4px !important; }
+
+        .conn-badge { font-size: 11px; padding: 3px 10px; border-radius: 999px; font-weight: bold; margin-left: 10px; }
+        .conn-ok { background: #e6fbf0; color: #1a8754; }
+        .conn-err { background: #fde8e8; color: #c0392b; }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2>Smart Home Dashboard <span class="conn-badge conn-err" id="connBadge">Connecting...</span></h2>
+    <a href="/logout" class="logout-btn">Sign Out</a>
+</div>
+
+<div class="dashboard-grid">
+    <div class="card">
+        <div class="gauge-title">Temperature</div>
+        <div class="gauge-box">
+            <svg class="gauge-svg" viewBox="0 0 120 70">
+                <path class="gauge-bg" d="M 10 60 A 50 50 0 0 1 110 60" stroke-linecap="round"/>
+                <path class="gauge-sector" d="M 10 60 A 50 50 0 0 1 110 60" stroke="#48bb78" stroke-dasharray="78.5 157"/>
+                <path class="gauge-sector" d="M 10 60 A 50 50 0 0 1 110 60" stroke="#ecc94b" stroke-dasharray="117.7 157"/>
+                <path class="gauge-sector" d="M 10 60 A 50 50 0 0 1 110 60" stroke="#e53e3e" stroke-dasharray="157 157"/>
+                <polygon class="gauge-pointer" id="ptrTemp" points="58,60 62,60 60,15" />
+            </svg>
+            <div class="gauge-text-container">
+                <div class="gauge-value" id="txtTemp">0.0</div>
+                <div class="gauge-unit">°C</div>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="gauge-title">Temperature Trend (°C)</div>
+        <canvas id="chartTemp" height="85"></canvas>
+    </div>
+
+    <div class="card">
+        <div class="gauge-title">Humidity</div>
+        <div class="gauge-box">
+            <svg class="gauge-svg" viewBox="0 0 120 70">
+                <path class="gauge-bg" d="M 10 60 A 50 50 0 0 1 110 60" stroke-linecap="round"/>
+                <path class="gauge-sector" d="M 10 60 A 50 50 0 0 1 110 60" stroke="#e53e3e" stroke-dasharray="62.8 157"/>
+                <path class="gauge-sector" d="M 10 60 A 50 50 0 0 1 110 60" stroke="#48bb78" stroke-dasharray="109.9 157"/>
+                <path class="gauge-sector" d="M 10 60 A 50 50 0 0 1 110 60" stroke="#3182ce" stroke-dasharray="157 157"/>
+                <polygon class="gauge-pointer" id="ptrHum" points="58,60 62,60 60,15" />
+            </svg>
+            <div class="gauge-text-container">
+                <div class="gauge-value" id="txtHum">0.0</div>
+                <div class="gauge-unit">%</div>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="gauge-title">Humidity Trend (%)</div>
+        <canvas id="chartHum" height="85"></canvas>
+    </div>
+
+    <div class="card">
+        <div class="gauge-title">Security System</div>
+        <div class="status-container">
+            <div class="status-row">
+                <div class="icon-frame"><span class="icon-gas"></span></div>
+                <span class="status-label">Gas Status</span>
+                <span class="status-value" id="txtGas">-</span>
+            </div>
+            <div class="status-row">
+                <div class="icon-frame"><span class="icon-person"></span></div>
+                <span class="status-label">Motion Detection</span>
+                <span class="status-value" id="txtMotion">-</span>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="gauge-title">Cooling Fan Control</div>
+        <div class="status-container">
+            <div class="status-row">
+                <div class="icon-frame"><span class="icon-fan"></span></div>
+                <span class="status-label">Fan Status</span>
+                <span class="status-value val-normal" id="txtFanStatus">-</span>
+            </div>
+            <div class="status-row">
+                <span class="status-label">Fan Control</span>
+                <button class="btn-action" id="btnFan" onclick="toggleKipas()">Turn On</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card full-width">
+        <div class="gauge-title">Historical System Logs</div>
+        <div id="tableHistoryLog"></div>
+    </div>
+</div>
+
+<script>
+    const SUPABASE_URL = "https://etdvkhxbdgggplqtcwqp.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_IxHpsBY8pEEcvPJyFAjUCQ_h8KHPtQa";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const GAS_THRESHOLD = 0; 
+
+    let currentFanState = false;
+
+    function setConnBadge(ok) {
+        const el = document.getElementById('connBadge');
+        if (ok) {
+            el.innerText = "Connected";
+            el.className = "conn-badge conn-ok";
+        } else {
+            el.innerText = "Connection Error";
+            el.className = "conn-badge conn-err";
+        }
+    }
+
+    const optionsChart = {
+        responsive: true,
+        scales: {
+            x: { grid: { color: '#f1f5f9' }, ticks: { color: '#000000', font: { size: 11, weight: 'bold' } } },
+            y: { grid: { color: '#f1f5f9' }, ticks: { color: '#000000', font: { size: 11, weight: 'bold' } } }
+        },
+        plugins: { legend: { display: false } }
+    };
+
+    const ctxTemp = document.getElementById('chartTemp').getContext('2d');
+    const chartTemp = new Chart(ctxTemp, { type: 'line', data: { labels: [], datasets: [{ data: [], borderColor: '#ecc94b', borderWidth: 2.5, pointRadius: 0, lineTension: 0.1 }] }, options: optionsChart });
+
+    const ctxHum = document.getElementById('chartHum').getContext('2d');
+    const chartHum = new Chart(ctxHum, { type: 'line', data: { labels: [], datasets: [{ data: [], borderColor: '#48bb78', borderWidth: 2.5, pointRadius: 0, lineTension: 0.1 }] }, options: optionsChart });
+
+    const tableHistoryLog = new Tabulator("#tableHistoryLog", {
+        layout: "fitColumns",
+        columns: [
+            { title: "Time", field: "logNum", headerHozAlign: "center", hozAlign: "center", width: 160 },
+            { title: "Temp", field: "temperature", headerHozAlign: "center", hozAlign: "center", formatter: (cell) => cell.getValue() + " °C" },
+            { title: "Hum", field: "humidity", headerHozAlign: "center", hozAlign: "center", formatter: (cell) => cell.getValue() + " %" },
+            { title: "Gas", field: "gas", headerHozAlign: "center", hozAlign: "center" },
+            { title: "Motion", field: "motion", headerHozAlign: "center", hozAlign: "center" },
+            { title: "Fan", field: "fan", headerHozAlign: "center", hozAlign: "center" }
+        ]
+    });
+
+    function perbaruiJarum(pointerId, value, min, max) {
+        const persentase = (value - min) / (max - min);
+        const derajat = (persentase * 180) - 90;
+        document.getElementById(pointerId).style.transform = `rotate(${derajat}deg)`;
+    }
+
+    async function toggleKipas() {
+        const btnFan = document.getElementById('btnFan');
+        btnFan.disabled = true;
+        try {
+            const targetState = !currentFanState;
+            const { error } = await sb
+                .from('device_control')
+                .update({ relay: targetState, updated_at: new Date().toISOString() })
+                .eq('id', 1);
+
+            if (error) throw error;
+            await ambilStatusFan();
+        } catch (err) {
+            console.log("Gagal kontrol fan:", err);
+        } finally {
+            btnFan.disabled = false;
+        }
+    }
+
+    async function ambilStatusFan() {
+        const { data, error } = await sb
+            .from('device_control')
+            .select('relay')
+            .eq('id', 1)
+            .single();
+
+        if (error) {
+            console.log("Gagal ambil status fan:", error);
+            return;
+        }
+
+        currentFanState = data.relay;
+        const fanStatusEl = document.getElementById('txtFanStatus');
+        const btnFan = document.getElementById('btnFan');
+        if (currentFanState) {
+            fanStatusEl.innerText = "On"; btnFan.innerText = "Turn Off";
+        } else {
+            fanStatusEl.innerText = "Off"; btnFan.innerText = "Turn On";
+        }
+    }
+
+    async function ambilDataTerkini() {
+        const { data, error } = await sb
+            .from('sensor_data')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .single();
+
+        if (error) {
+            console.log("Gagal ambil data terkini:", error);
+            setConnBadge(false);
+            return;
+        }
+        setConnBadge(true);
+
+        const temp = data.suhu || 0.0;
+        const hum = data.hum || 0.0;
+
+        document.getElementById('txtTemp').innerText = temp.toFixed(1);
+        document.getElementById('txtHum').innerText = hum.toFixed(1);
+
+        perbaruiJarum('ptrTemp', temp, 0, 60);
+        perbaruiJarum('ptrHum', hum, 0, 100);
+
+        const gasDetected = data.gas_raw > GAS_THRESHOLD;
+        const gasEl = document.getElementById('txtGas');
+        if (gasDetected) {
+            gasEl.innerText = "Gas Leak Detected"; gasEl.className = "status-value val-danger";
+        } else {
+            gasEl.innerText = "No Gas Detected"; gasEl.className = "status-value val-safe";
+        }
+
+        const motionDetected = data.motion === 1;
+        const motionEl = document.getElementById('txtMotion');
+        if (motionDetected) {
+            motionEl.innerText = "Motion Detected"; motionEl.className = "status-value val-danger";
+        } else {
+            motionEl.innerText = "No Motion Detected"; motionEl.className = "status-value val-safe";
+        }
+    }
+
+    async function ambilHistory() {
+        const { data, error } = await sb
+            .from('sensor_data')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(20);
+
+        if (error) {
+            console.log("Gagal ambil history:", error);
+            return;
+        }
+
+        const sorted = [...data].reverse(); 
+        const labels = [];
+        const tempValues = [];
+        const humValues = [];
+        const tableRows = [];
+
+        sorted.forEach((row) => {
+            const waktu = new Date(row.created_at);
+            const labelName = waktu.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+            labels.push(labelName);
+            tempValues.push(row.suhu);
+            humValues.push(row.hum);
+
+            tableRows.push({
+                logNum: labelName,
+                temperature: (row.suhu || 0).toFixed(1),
+                humidity: (row.hum || 0).toFixed(1),
+                gas: row.gas_raw > GAS_THRESHOLD ? "Gas Leak Detected" : "No Gas Detected",
+                motion: row.motion === 1 ? "Motion Detected" : "No Motion Detected",
+                fan: currentFanState ? "On" : "Off"
+            });
+        });
+
+        chartTemp.data.labels = labels; chartTemp.data.datasets[0].data = tempValues; chartTemp.update();
+        chartHum.data.labels = labels; chartHum.data.datasets[0].data = humValues; chartHum.update();
+
+        tableHistoryLog.setData([...tableRows].reverse());
+    }
+
+    async function dapatkanData() {
+        await ambilDataTerkini();
+        await ambilStatusFan();
+        await ambilHistory();
+    }
+
+    dapatkanData();
+    setInterval(dapatkanData, 3000);
+</script>
+</body>
+</html>

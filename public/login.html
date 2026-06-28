@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Smart Home IoT Portal</title>
+    <style>
+        body {
+            background-color: #f4f6f9; 
+            color: #333333;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .login-card {
+            background-color: #ffffff;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); 
+            border: 1px solid #e1e4e8;
+            width: 360px;
+        }
+        .login-header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+        .login-header h2 { 
+            margin: 0;
+            color: #1a1a1a; 
+            font-size: 24px; 
+            font-weight: 600;
+        }
+        .login-header p {
+            margin: 8px 0 0 0;
+            color: #6a737d;
+            font-size: 14px;
+        }
+        .input-group { 
+            margin-bottom: 20px; 
+        }
+        label { 
+            display: block; 
+            margin-bottom: 6px; 
+            font-size: 13px; 
+            font-weight: 500;
+            color: #444444; 
+        }
+        input {
+            width: 100%; 
+            padding: 10px 12px; 
+            border-radius: 6px; 
+            border: 1px solid #d1d5da;
+            background-color: #ffffff; 
+            color: #333333; 
+            font-size: 14px;
+            box-sizing: border-box;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        input:focus {
+            outline: none;
+            border-color: #0366d6; 
+            box-shadow: 0 0 0 3px rgba(3, 102, 214, 0.15);
+        }
+        button {
+            width: 100%; 
+            padding: 12px; 
+            border: none; 
+            border-radius: 6px;
+            background-color: #0366d6; 
+            color: #ffffff; 
+            font-size: 14px;
+            font-weight: 600; 
+            cursor: pointer;
+            margin-top: 10px;
+            transition: background-color 0.2s;
+        }
+        button:hover { 
+            background-color: #0255b3; 
+        }
+        #error-msg { 
+            color: #cb2431; 
+            text-align: center; 
+            margin-top: 15px; 
+            font-size: 13px; 
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+
+<div class="login-card">
+    <div class="login-header">
+        <h2>Smart Home IoT</h2>
+        <p>Silakan masuk ke akun Anda</p>
+    </div>
+    <form id="loginForm">
+        <div class="input-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" autocomplete="username" required>
+        </div>
+        <div class="input-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit">Masuk</button>
+        <div id="error-msg"></div>
+    </form>
+</div>
+
+<script>
+    window.addEventListener('pageshow', async function (event) {
+        await fetch('/logout');
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const errorMsg = document.getElementById('error-msg');
+
+        errorMsg.innerText = ""; 
+
+        const response = await fetch('/api/proses-login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        });
+
+        const hasil = await response.json();
+        if (hasil.success) {
+            window.location.href = '/dashboard';
+        } else {
+            errorMsg.innerText = hasil.message;
+        }
+    });
+</script>
+</body>
+</html>

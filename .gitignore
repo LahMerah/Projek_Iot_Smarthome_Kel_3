@@ -1,0 +1,8 @@
+node_modules/
+.vercel/
+.env
+**/Key.env
+*.log
+__pycache__/
+*.pyc
+mosquitto_passwd_backup
